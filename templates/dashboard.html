@@ -1,0 +1,475 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Stockwala AI{% endblock %}
+{% block header_title %}Market Analytics Dashboard{% endblock %}
+
+{% block content %}
+<!-- Top Action Bar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="h4 fw-bold text-white mb-1">Welcome back, {{ current_user.username }}</h2>
+        <p class="text-secondary small mb-0">Live overview of tracked equities, ML validation accuracy, and market sentiment.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-soft" data-bs-toggle="modal" data-bs-target="#trackStockModal">
+            <i class="fa-solid fa-plus me-2"></i>Track Ticker
+        </button>
+        <a href="{{ url_for('predictions.index', mode='compare') }}" class="btn btn-primary">
+            <i class="fa-solid fa-wand-magic-sparkles me-2"></i>Compare All Models
+        </a>
+    </div>
+</div>
+
+<!-- KPI Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat card-saas-hover h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="stat-label">Tracked Tickers</div>
+                    <div class="stat-value">{{ total_stocks }}</div>
+                    <div class="stat-meta">{{ sectors | length }} sector(s) active</div>
+                </div>
+                <span class="stat-icon icon-primary"><i class="fa-solid fa-layer-group"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat card-saas-hover h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="stat-label">Forecast Runs</div>
+                    <div class="stat-value">{{ total_predictions }}</div>
+                    <div class="stat-meta">
+                        <a href="{{ url_for('history.index') }}" class="text-decoration-none" style="color: #818CF8;">View history &rarr;</a>
+                    </div>
+                </div>
+                <span class="stat-icon icon-info"><i class="fa-solid fa-microchip"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat card-saas-hover h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="stat-label">Avg Model Accuracy</div>
+                    <div class="stat-value">{% if avg_accuracy is not none %}{{ "%.2f" | format(avg_accuracy) }}%{% else %}N/A{% endif %}</div>
+                    <div class="stat-meta">{{ total_trained }} trained model(s)</div>
+                </div>
+                <span class="stat-icon icon-warning"><i class="fa-solid fa-gauge-high"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat card-saas-hover h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="stat-label">Market Sentiment</div>
+                    <div class="stat-value">{{ global_sentiment_label }}</div>
+                    <div class="stat-meta">Score: {{ "%+.3f" | format(global_sentiment_score) }} ({{ total_news }} articles)</div>
+                </div>
+                <span class="stat-icon {% if global_sentiment_score >= 0.05 %}icon-success{% elif global_sentiment_score <= -0.05 %}icon-danger{% else %}icon-primary{% endif %}">
+                    <i class="fa-solid {% if global_sentiment_score >= 0.05 %}fa-arrow-trend-up{% elif global_sentiment_score <= -0.05 %}fa-arrow-trend-down{% else %}fa-wave-square{% endif %}"></i>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Analytics Charts Row -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="card-saas h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-chart-line"></i>30-Day Relative Performance (%)</h3>
+                <span class="badge-soft badge-neutral">Cached 2Y Data</span>
+            </div>
+            {% if market_performance.series %}
+            <div style="height: 250px;">
+                <canvas id="marketPerfChart" data-payload='{{ market_performance | tojson }}'></canvas>
+            </div>
+            {% else %}
+            <div class="empty-state py-4">
+                <p class="small mb-0">No cached historical data yet. Add a ticker to plot performance.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card-saas h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-chart-column"></i>Model Accuracy Benchmark</h3>
+                <span class="badge-soft badge-brand">Real Validation</span>
+            </div>
+            {% if model_comparison %}
+            <div style="height: 250px;">
+                <canvas id="modelAccChart" data-payload='{{ model_comparison | tojson }}'></canvas>
+            </div>
+            {% else %}
+            <div class="empty-state py-4">
+                <p class="small mb-0">Train models in the Admin Center to display validation accuracy.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Watchlist + Right Panel -->
+<div class="row g-3">
+    <div class="col-xl-8">
+        <!-- Stock Watchlist -->
+        <div class="card-saas mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-list-check"></i>Stock Watchlist</h3>
+                <form method="GET" action="{{ url_for('dashboard.index') }}" class="d-flex flex-wrap gap-2">
+                    <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Search ticker or name..." style="width: 190px;">
+                    <select name="sector" class="form-select form-select-sm" style="width: 155px;" onchange="this.form.submit()">
+                        <option value="">All Sectors</option>
+                        {% for sec in sectors %}
+                        <option value="{{ sec }}" {% if sec == sector_filter %}selected{% endif %}>{{ sec }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-soft btn-sm"><i class="fa-solid fa-filter"></i></button>
+                    {% if search_query or sector_filter %}
+                    <a href="{{ url_for('dashboard.index') }}" class="btn btn-soft btn-sm" title="Clear filters"><i class="fa-solid fa-xmark"></i></a>
+                    {% endif %}
+                </form>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-saas table-hover">
+                    <thead>
+                        <tr>
+                            <th>Ticker</th>
+                            <th>Company</th>
+                            <th>Sector</th>
+                            <th class="text-end">Price</th>
+                            <th class="text-end">Change</th>
+                            <th>Sentiment</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if stocks %}
+                            {% for stock in stocks %}
+                            <tr>
+                                <td>
+                                    <a href="{{ url_for('stocks.detail', ticker=stock.ticker) }}" class="ticker-pill">
+                                        {{ stock.ticker }}
+                                    </a>
+                                </td>
+                                <td>
+                                    <a href="{{ url_for('stocks.detail', ticker=stock.ticker) }}" class="text-white text-decoration-none fw-medium">
+                                        {{ stock.name }}
+                                    </a>
+                                </td>
+                                <td class="text-secondary small">{{ stock.sector }}</td>
+                                <td class="text-end fw-bold tabular-nums">${{ "%.2f" | format(stock.latest_price) }}</td>
+                                <td class="text-end tabular-nums">
+                                    {% if stock.pct_change > 0 %}
+                                        <span class="badge-soft badge-bull"><i class="fa-solid fa-caret-up"></i>+{{ "%.2f" | format(stock.pct_change) }}%</span>
+                                    {% elif stock.pct_change < 0 %}
+                                        <span class="badge-soft badge-bear"><i class="fa-solid fa-caret-down"></i>{{ "%.2f" | format(stock.pct_change) }}%</span>
+                                    {% else %}
+                                        <span class="badge-soft badge-neutral">0.00%</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if stock.sentiment >= 0.05 %}
+                                        <span class="badge-soft badge-sentiment-positive">Bullish ({{ "%+.2f" | format(stock.sentiment) }})</span>
+                                    {% elif stock.sentiment <= -0.05 %}
+                                        <span class="badge-soft badge-sentiment-negative">Bearish ({{ "%+.2f" | format(stock.sentiment) }})</span>
+                                    {% else %}
+                                        <span class="badge-soft badge-sentiment-neutral">Neutral ({{ "%+.2f" | format(stock.sentiment) }})</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{{ url_for('stocks.detail', ticker=stock.ticker) }}" class="btn btn-soft btn-sm py-1 px-2" title="Stock Analytics">
+                                            <i class="fa-solid fa-chart-area"></i>
+                                        </a>
+                                        <a href="{{ url_for('predictions.index', ticker=stock.ticker, mode='compare') }}" class="btn btn-primary btn-sm py-1 px-2" title="AI Forecast">
+                                            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Predict
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="7" class="empty-state py-4">
+                                    No stocks matched your filter. Try clearing the search or tracking a new ticker.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Recent Predictions -->
+        <div class="card-saas">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-clock-rotate-left"></i>Recent Forecasts</h3>
+                <a href="{{ url_for('history.index') }}" class="btn btn-soft btn-sm">View All</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-saas table-hover">
+                    <thead>
+                        <tr>
+                            <th>Ticker</th>
+                            <th>Model</th>
+                            <th>Target Date</th>
+                            <th class="text-end">Predicted</th>
+                            <th class="text-end">Actual</th>
+                            <th>Horizon</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if recent_predictions %}
+                            {% for pred in recent_predictions %}
+                            <tr>
+                                <td><a href="{{ url_for('stocks.detail', ticker=pred.ticker) }}" class="ticker-pill">{{ pred.ticker }}</a></td>
+                                <td class="text-secondary small">{{ pred.model_name }}</td>
+                                <td class="small tabular-nums">{{ pred.target_date }}</td>
+                                <td class="text-end fw-bold text-white tabular-nums">${{ "%.2f" | format(pred.predicted_price) }}</td>
+                                <td class="text-end small tabular-nums">
+                                    {% if pred.actual_price is not none %}
+                                        <span class="text-success fw-semibold">${{ "%.2f" | format(pred.actual_price) }}</span>
+                                    {% else %}
+                                        <span class="text-muted">Pending</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge-soft badge-neutral">{{ pred.horizon_days }}d</span></td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="6" class="empty-state py-4">No forecasts yet. Click <b>Predict</b> on any stock to run the models.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Sentiment Doughnut + Latest News -->
+    <div class="col-xl-4">
+        <div class="card-saas mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-chart-pie"></i>Sentiment Mix</h3>
+                <a href="{{ url_for('sentiment.index') }}" class="btn btn-soft btn-sm">Explore</a>
+            </div>
+            {% if sentiment_dist.total > 0 %}
+            <div style="height: 180px;">
+                <canvas id="sentimentPieChart"
+                        data-pos="{{ sentiment_dist.positive }}"
+                        data-neu="{{ sentiment_dist.neutral }}"
+                        data-neg="{{ sentiment_dist.negative }}"></canvas>
+            </div>
+            <div class="d-flex justify-content-around text-center mt-3 pt-2 border-top" style="border-color: var(--border-subtle) !important;">
+                <div>
+                    <div class="fw-bold text-success tabular-nums">{{ sentiment_dist.positive }}</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">Positive</div>
+                </div>
+                <div>
+                    <div class="fw-bold text-secondary tabular-nums">{{ sentiment_dist.neutral }}</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">Neutral</div>
+                </div>
+                <div>
+                    <div class="fw-bold text-danger tabular-nums">{{ sentiment_dist.negative }}</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">Negative</div>
+                </div>
+            </div>
+            {% else %}
+            <div class="empty-state py-4">
+                <p class="small mb-2">No news sentiment records yet.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card-saas">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-newspaper"></i>Market News</h3>
+                <form action="{{ url_for('sentiment.refresh') }}" method="POST" data-loading-text="Syncing live financial news...">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
+                    <button type="submit" class="btn btn-soft btn-sm" title="Refresh RSS Feeds">
+                        <i class="fa-solid fa-arrows-rotate me-1"></i>Sync
+                    </button>
+                </form>
+            </div>
+
+            {% if recent_news %}
+                {% for item in recent_news %}
+                <div class="news-item">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="ticker-pill" style="padding: 0.16rem 0.45rem; font-size: 0.68rem;">{{ item.ticker }}</span>
+                        <span class="text-muted" style="font-size: 0.72rem;">{{ item.source }}</span>
+                    </div>
+                    <div class="text-white small fw-semibold mb-1 text-truncate-2">
+                        {% if item.url %}
+                        <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-none">{{ item.title }}</a>
+                        {% else %}
+                        {{ item.title }}
+                        {% endif %}
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-1">
+                        <span class="text-muted" style="font-size: 0.7rem;">{{ item.published_at }}</span>
+                        {% if item.sentiment_label == 'Positive' %}
+                            <span class="badge-soft badge-sentiment-positive" style="font-size: 0.68rem;">+ {{ "%.2f" | format(item.sentiment_score) }}</span>
+                        {% elif item.sentiment_label == 'Negative' %}
+                            <span class="badge-soft badge-sentiment-negative" style="font-size: 0.68rem;">{{ "%.2f" | format(item.sentiment_score) }}</span>
+                        {% else %}
+                            <span class="badge-soft badge-sentiment-neutral" style="font-size: 0.68rem;">{{ "%.2f" | format(item.sentiment_score) }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state py-4">
+                    <i class="fa-solid fa-rss fa-2x mb-2 opacity-50"></i>
+                    <p class="small mb-0">Click <b>Sync</b> to fetch live financial news headlines.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Track New Ticker Modal -->
+<div class="modal fade" id="trackStockModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-content-saas">
+            <div class="modal-header border-bottom border-secondary border-opacity-25">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-plus-circle me-2" style="color: #818CF8;"></i>Track New Stock Ticker</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ url_for('stocks.add') }}" method="POST" data-loading-text="Fetching 2Y historical market data...">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
+                <div class="modal-body">
+                    <label for="newTickerSymbol" class="form-label">Ticker Symbol</label>
+                    <input type="text" class="form-control text-uppercase font-mono" id="newTickerSymbol" name="ticker" placeholder="e.g. NVDA, META, BTC-USD, INFY.NS" required maxlength="15">
+                    <div class="form-text text-muted mt-2">
+                        We automatically fetch 2 years of historical data via Yahoo Finance, compute technical indicators, and add it to your watchlist.
+                    </div>
+                </div>
+                <div class="modal-footer border-top border-secondary border-opacity-25">
+                    <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-download me-1"></i>Add &amp; Fetch Data</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const palette = ["#6366F1", "#10B981", "#38BDF8", "#F59E0B", "#F43F5E", "#A78BFA"];
+
+    // 1. 30-Day Relative Performance
+    const perfEl = document.getElementById("marketPerfChart");
+    if (perfEl) {
+        const payload = JSON.parse(perfEl.getAttribute("data-payload"));
+        new Chart(perfEl.getContext("2d"), {
+            type: "line",
+            data: {
+                labels: payload.dates,
+                datasets: payload.series.map((s, idx) => ({
+                    label: s.ticker,
+                    data: s.data,
+                    borderColor: palette[idx % palette.length],
+                    backgroundColor: "transparent",
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    tension: 0.25
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: {
+                    legend: { position: "top", align: "end", labels: { boxWidth: 10, usePointStyle: true } },
+                    tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y >= 0 ? "+" : ""}${ctx.parsed.y}%` } }
+                },
+                scales: {
+                    x: { grid: { color: "rgba(148,163,184,0.06)" }, ticks: { maxTicksLimit: 8, font: { size: 10 } } },
+                    y: { grid: { color: "rgba(148,163,184,0.08)" }, ticks: { callback: v => v + "%", font: { size: 10 } } }
+                }
+            }
+        });
+    }
+
+    // 2. Model Accuracy Comparison
+    const accEl = document.getElementById("modelAccChart");
+    if (accEl) {
+        const rows = JSON.parse(accEl.getAttribute("data-payload"));
+        new Chart(accEl.getContext("2d"), {
+            type: "bar",
+            data: {
+                labels: rows.map(r => r.model),
+                datasets: [{
+                    label: "Avg Accuracy (%)",
+                    data: rows.map(r => r.accuracy),
+                    backgroundColor: rows.map((_, i) => palette[i % palette.length] + "CC"),
+                    borderColor: rows.map((_, i) => palette[i % palette.length]),
+                    borderWidth: 1,
+                    borderRadius: 8,
+                    maxBarThickness: 46
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+                    y: {
+                        suggestedMin: 85,
+                        suggestedMax: 100,
+                        grid: { color: "rgba(148,163,184,0.08)" },
+                        ticks: { callback: v => v + "%", font: { size: 10 } }
+                    }
+                }
+            }
+        });
+    }
+
+    // 3. Sentiment Doughnut
+    const pieEl = document.getElementById("sentimentPieChart");
+    if (pieEl) {
+        new Chart(pieEl.getContext("2d"), {
+            type: "doughnut",
+            data: {
+                labels: ["Positive", "Neutral", "Negative"],
+                datasets: [{
+                    data: [
+                        Number(pieEl.dataset.pos || 0),
+                        Number(pieEl.dataset.neu || 0),
+                        Number(pieEl.dataset.neg || 0)
+                    ],
+                    backgroundColor: ["#10B981", "#64748B", "#F43F5E"],
+                    borderWidth: 0,
+                    hoverOffset: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: "68%",
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}News &amp; Sentiment — Stockwala AI{% endblock %}
+{% block header_title %}News &amp; Sentiment Intelligence{% endblock %}
+
+{% block content %}
+<!-- Top Charts Row -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-4">
+        <div class="card-saas h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-chart-pie"></i>Polarity Breakdown</h3>
+                <span class="badge-soft badge-neutral">{{ distribution.total }} total</span>
+            </div>
+            {% if distribution.total > 0 %}
+            <div style="height: 200px;">
+                <canvas id="sentDistChart"
+                        data-pos="{{ distribution.positive }}"
+                        data-neu="{{ distribution.neutral }}"
+                        data-neg="{{ distribution.negative }}"></canvas>
+            </div>
+            <div class="d-flex justify-content-around text-center mt-3">
+                <div><div class="fw-bold text-success tabular-nums">{{ distribution.positive }}</div><div class="text-muted small">Positive</div></div>
+                <div><div class="fw-bold text-secondary tabular-nums">{{ distribution.neutral }}</div><div class="text-muted small">Neutral</div></div>
+                <div><div class="fw-bold text-danger tabular-nums">{{ distribution.negative }}</div><div class="text-muted small">Negative</div></div>
+            </div>
+            {% else %}
+            <div class="empty-state py-4">No articles analyzed yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card-saas h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-chart-bar"></i>Average Sentiment Score by Ticker</h3>
+                <form action="{{ url_for('sentiment.refresh') }}" method="POST" data-loading-text="Polling RSS feeds & running VADER scoring...">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ url_for('sentiment.index', ticker=ticker_filter) }}">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-arrows-rotate me-1"></i>Sync RSS Feeds
+                    </button>
+                </form>
+            </div>
+            <div style="height: 230px;">
+                <canvas id="sentTickerChart" data-payload='{{ distribution.by_ticker | tojson }}'></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="card-saas mb-3">
+    <form method="GET" action="{{ url_for('sentiment.index') }}" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label">Search Headlines</label>
+            <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="Keyword, source, or headline...">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Ticker</label>
+            <select name="ticker" class="form-select form-select-sm">
+                <option value="">All Tickers</option>
+                {% for s in stocks %}
+                <option value="{{ s.ticker }}" {% if s.ticker == ticker_filter %}selected{% endif %}>{{ s.ticker }} — {{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Sentiment</label>
+            <select name="label" class="form-select form-select-sm">
+                <option value="">All Sentiments</option>
+                <option value="Positive" {% if label_filter == 'Positive' %}selected{% endif %}>Positive</option>
+                <option value="Neutral" {% if label_filter == 'Neutral' %}selected{% endif %}>Neutral</option>
+                <option value="Negative" {% if label_filter == 'Negative' %}selected{% endif %}>Negative</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1"><i class="fa-solid fa-filter me-1"></i>Apply</button>
+            <a href="{{ url_for('sentiment.index') }}" class="btn btn-soft btn-sm"><i class="fa-solid fa-xmark"></i></a>
+        </div>
+    </form>
+</div>
+
+<!-- Articles Grid -->
+<div class="row g-3">
+    {% if articles %}
+        {% for a in articles %}
+        <div class="col-lg-6">
+            <div class="card-saas card-saas-hover h-100 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <a href="{{ url_for('stocks.detail', ticker=a.ticker) }}" class="ticker-pill">{{ a.ticker }}</a>
+                        <span class="text-muted small">{{ a.source }}</span>
+                    </div>
+                    <span class="badge-soft {% if a.sentiment_label == 'Positive' %}badge-sentiment-positive{% elif a.sentiment_label == 'Negative' %}badge-sentiment-negative{% else %}badge-sentiment-neutral{% endif %}">
+                        {{ a.sentiment_label }} ({{ "%+.2f" | format(a.sentiment_score) }})
+                    </span>
+                </div>
+                <h6 class="fw-bold text-white mb-2">
+                    {% if a.url %}
+                    <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-none">
+                        {{ a.title }} <i class="fa-solid fa-arrow-up-right-from-square ms-1 text-muted" style="font-size: 0.7rem;"></i>
+                    </a>
+                    {% else %}
+                    {{ a.title }}
+                    {% endif %}
+                </h6>
+                {% if a.summary %}
+                <p class="text-secondary small mb-3 text-truncate-3">{{ a.summary }}</p>
+                {% endif %}
+                <div class="mt-auto text-muted" style="font-size: 0.72rem;">
+                    <i class="fa-regular fa-clock me-1"></i>{{ a.published_at }}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12">
+            <div class="card-saas empty-state py-5">
+                <div class="empty-state-icon mx-auto"><i class="fa-solid fa-newspaper"></i></div>
+                <h5 class="text-white fw-bold mb-1">No Articles Found</h5>
+                <p class="small text-secondary mb-0">Try adjusting your filters or click <b>Sync RSS Feeds</b> to fetch the latest financial news.</p>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const distEl = document.getElementById("sentDistChart");
+    if (distEl) {
+        new Chart(distEl.getContext("2d"), {
+            type: "doughnut",
+            data: {
+                labels: ["Positive", "Neutral", "Negative"],
+                datasets: [{
+                    data: [Number(distEl.dataset.pos), Number(distEl.dataset.neu), Number(distEl.dataset.neg)],
+                    backgroundColor: ["#10B981", "#64748B", "#F43F5E"],
+                    borderWidth: 0
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: "66%", plugins: { legend: { display: false } } }
+        });
+    }
+
+    const tickerEl = document.getElementById("sentTickerChart");
+    if (tickerEl) {
+        const rows = JSON.parse(tickerEl.getAttribute("data-payload"));
+        new Chart(tickerEl.getContext("2d"), {
+            type: "bar",
+            data: {
+                labels: rows.map(r => r.ticker),
+                datasets: [{
+                    label: "Avg Polarity",
+                    data: rows.map(r => r.avg_score),
+                    backgroundColor: rows.map(r => r.avg_score >= 0.05 ? "rgba(16,185,129,0.7)" : (r.avg_score <= -0.05 ? "rgba(244,63,94,0.7)" : "rgba(148,163,184,0.5)")),
+                    borderRadius: 8,
+                    maxBarThickness: 54
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { suggestedMin: -0.3, suggestedMax: 0.3, grid: { color: "rgba(148,163,184,0.08)" } }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

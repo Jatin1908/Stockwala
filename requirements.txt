@@ -1,0 +1,17 @@
+Flask==3.1.3
+Flask-Login==0.6.3
+pandas>=2.0.0
+numpy>=1.24.0
+scikit-learn>=1.8.0
+xgboost>=2.0.0
+reportlab>=4.0.0
+matplotlib>=3.7.0
+seaborn>=0.12.0
+yfinance>=0.2.30
+nltk>=3.8.0
+feedparser>=6.0.10
+joblib>=1.3.0
+# TensorFlow is used for LSTM predictions.
+# Note: For Python 3.13+, install a compatible tensorflow release. 
+# The application has a scikit-learn MLP fallback if tensorflow is not available.
+# tensorflow>=2.15.0

@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Center — Stockwala AI{% endblock %}
+{% block header_title %}Administrator Control Center{% endblock %}
+
+{% block content %}
+<!-- System KPIs -->
+<div class="row g-3 mb-4">
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat">
+            <div class="d-flex justify-content-between align-items-start">
+                <div><div class="stat-label">Registered Users</div><div class="stat-value">{{ stats.users }}</div></div>
+                <span class="stat-icon icon-primary"><i class="fa-solid fa-users"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat">
+            <div class="d-flex justify-content-between align-items-start">
+                <div><div class="stat-label">Tracked Stocks</div><div class="stat-value">{{ stats.stocks }}</div></div>
+                <span class="stat-icon icon-success"><i class="fa-solid fa-building"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat">
+            <div class="d-flex justify-content-between align-items-start">
+                <div><div class="stat-label">Total Forecasts</div><div class="stat-value">{{ stats.predictions }}</div></div>
+                <span class="stat-icon icon-info"><i class="fa-solid fa-chart-line"></i></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-sm-6">
+        <div class="card-saas card-stat">
+            <div class="d-flex justify-content-between align-items-start">
+                <div><div class="stat-label">News Ratings</div><div class="stat-value">{{ stats.articles }}</div></div>
+                <span class="stat-icon icon-warning"><i class="fa-solid fa-newspaper"></i></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Retraining & CSV Import -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card-saas h-100">
+            <h3 class="section-title mb-2"><i class="fa-solid fa-arrows-rotate"></i>Model Retraining Pipeline</h3>
+            <p class="text-secondary small mb-3">Retrain all 4 models (Linear Regression, Random Forest, XGBoost, and LSTM/MLP fallback) on the latest 2-year market data.</p>
+
+            <form action="{{ url_for('admin.retrain') }}" method="POST" data-loading-text="Retraining ML models — this may take up to a minute...">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-7">
+                        <label for="retrainTicker" class="form-label">Target Stock</label>
+                        <select class="form-select" id="retrainTicker" name="ticker">
+                            <option value="ALL">ALL Registered Tickers ({{ stocks | length }})</option>
+                            {% for s in stocks %}
+                            <option value="{{ s.ticker }}">{{ s.ticker }} — {{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-5">
+                        <label for="retrainHorizon" class="form-label">Horizon</label>
+                        <select class="form-select" id="retrainHorizon" name="horizon">
+                            <option value="1">1-Day Out</option>
+                            <option value="7">7-Day Out</option>
+                            <option value="30">30-Day Out</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 py-2">
+                    <i class="fa-solid fa-gear me-2"></i>Execute Retraining Loop
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card-saas h-100">
+            <h3 class="section-title mb-2"><i class="fa-solid fa-cloud-arrow-up"></i>Import Custom CSV Dataset</h3>
+            <p class="text-secondary small mb-3">Requires columns: <code>Date, Open, High, Low, Close, Volume</code>. Data is cleaned and feature-engineered automatically on upload.</p>
+
+            <form action="{{ url_for('admin.upload_dataset') }}" method="POST" enctype="multipart/form-data" data-loading-text="Processing and engineering CSV dataset...">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-4">
+                        <label for="uploadTicker" class="form-label">Ticker</label>
+                        <input type="text" class="form-control text-uppercase font-mono" id="uploadTicker" name="ticker" placeholder="NVDA" required maxlength="15">
+                    </div>
+                    <div class="col-sm-4">
+                        <label for="uploadName" class="form-label">Company Name</label>
+                        <input type="text" class="form-control" id="uploadName" name="name" placeholder="NVIDIA Corp.">
+                    </div>
+                    <div class="col-sm-4">
+                        <label for="uploadSector" class="form-label">Sector</label>
+                        <input type="text" class="form-control" id="uploadSector" name="sector" placeholder="Technology">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="datasetFile" class="form-label">CSV File</label>
+                    <input class="form-control" type="file" id="datasetFile" name="dataset_file" accept=".csv" required>
+                </div>
+                <button type="submit" class="btn btn-soft w-100 py-2">
+                    <i class="fa-solid fa-upload me-2"></i>Upload &amp; Process Dataset
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Stock Registry CRUD -->
+<div class="card-saas mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h3 class="section-title"><i class="fa-solid fa-building-columns"></i>Stock Registry Management</h3>
+        <form action="{{ url_for('admin.add_stock') }}" method="POST" class="d-flex gap-2" data-loading-text="Fetching ticker data...">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="ticker" class="form-control form-control-sm text-uppercase font-mono" placeholder="Add ticker (e.g. META)" required maxlength="15" style="width: 190px;">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i>Add Stock</button>
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-saas table-hover">
+            <thead>
+                <tr>
+                    <th>Ticker</th>
+                    <th>Company Name</th>
+                    <th>Sector</th>
+                    <th>Added</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in stocks %}
+                <tr>
+                    <td><a href="{{ url_for('stocks.detail', ticker=s.ticker) }}" class="ticker-pill">{{ s.ticker }}</a></td>
+                    <td class="fw-medium">{{ s.name }}</td>
+                    <td class="text-secondary small">{{ s.sector or 'Unknown' }}</td>
+                    <td class="text-muted small tabular-nums">{{ s.added_at }}</td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            <button type="button" class="btn btn-soft btn-sm py-1 px-2"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editStockModal{{ s.id }}"
+                                    title="Edit Stock">
+                                <i class="fa-regular fa-pen-to-square"></i>
+                            </button>
+                            <form action="{{ url_for('stocks.refresh', ticker=s.ticker) }}" method="POST" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-soft btn-sm py-1 px-2" title="Refresh 2Y Data">
+                                    <i class="fa-solid fa-arrows-rotate"></i>
+                                </button>
+                            </form>
+                            <form action="{{ url_for('admin.delete_stock', stock_id=s.id) }}" method="POST" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-soft-danger btn-sm py-1 px-2"
+                                        data-confirm-title="Delete {{ s.ticker }}"
+                                        data-confirm-message="Delete {{ s.ticker }} along with all its predictions, sentiment articles, cached CSV, and trained model files?"
+                                        title="Delete Stock">
+                                    <i class="fa-regular fa-trash-can"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% for s in stocks %}
+    <!-- Edit Stock Modal -->
+    <div class="modal fade" id="editStockModal{{ s.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content modal-content-saas">
+                <div class="modal-header border-bottom border-secondary border-opacity-25">
+                    <h6 class="modal-title fw-bold">Edit {{ s.ticker }}</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form action="{{ url_for('admin.edit_stock', stock_id=s.id) }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Company Name</label>
+                            <input type="text" class="form-control form-control-sm" name="name" value="{{ s.name }}" required>
+                        </div>
+                        <div>
+                            <label class="form-label">Sector</label>
+                            <input type="text" class="form-control form-control-sm" name="sector" value="{{ s.sector or '' }}">
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top border-secondary border-opacity-25">
+                        <button type="button" class="btn btn-soft btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Bottom Row: User CRUD & Training Logs -->
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card-saas h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-users-gear"></i>Users</h3>
+                <form method="GET" action="{{ url_for('admin.index') }}" class="d-flex gap-1">
+                    <input type="text" name="user_q" value="{{ user_q }}" class="form-control form-control-sm" placeholder="Search users..." style="width: 150px;">
+                    <button type="submit" class="btn btn-soft btn-sm"><i class="fa-solid fa-magnifying-glass"></i></button>
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-saas">
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Role</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in users %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold text-white small">{{ u.username }}</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">{{ u.email }}</div>
+                            </td>
+                            <td>
+                                <form action="{{ url_for('admin.update_user_role', user_id=u.id) }}" method="POST" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <select name="role" class="form-select form-select-sm py-1" style="width: 96px;" onchange="this.form.submit()" {% if u.id == current_user.id %}disabled{% endif %}>
+                                        <option value="user" {% if u.role == 'user' %}selected{% endif %}>User</option>
+                                        <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>Admin</option>
+                                    </select>
+                                </form>
+                            </td>
+                            <td class="text-end">
+                                {% if u.id != current_user.id %}
+                                <form action="{{ url_for('admin.delete_user', user_id=u.id) }}" method="POST" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-soft-danger btn-sm py-1 px-2"
+                                            data-confirm-title="Delete User"
+                                            data-confirm-message="Permanently delete user '{{ u.username }}'?">
+                                        <i class="fa-regular fa-trash-can"></i>
+                                    </button>
+                                </form>
+                                {% else %}
+                                <span class="badge-soft badge-brand">You</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card-saas h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-terminal"></i>Model Training Logs</h3>
+                <div class="d-flex flex-wrap gap-2">
+                    <form method="GET" action="{{ url_for('admin.index') }}" class="d-flex gap-1">
+                        <select name="log_status" class="form-select form-select-sm" style="width: 110px;" onchange="this.form.submit()">
+                            <option value="">All Status</option>
+                            <option value="Success" {% if log_status == 'Success' %}selected{% endif %}>Success</option>
+                            <option value="Failed" {% if log_status == 'Failed' %}selected{% endif %}>Failed</option>
+                        </select>
+                        <select name="log_model" class="form-select form-select-sm" style="width: 145px;" onchange="this.form.submit()">
+                            <option value="">All Models</option>
+                            {% for m in supported_models %}
+                            <option value="{{ m }}" {% if log_model == m %}selected{% endif %}>{{ m }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                    <form action="{{ url_for('admin.clear_logs') }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-soft-danger btn-sm"
+                                data-confirm-title="Clear Model Logs"
+                                data-confirm-message="Clear all recorded model training log entries?">
+                            <i class="fa-solid fa-broom me-1"></i>Clear
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="terminal-view">
+                {% if logs %}
+                    {% for log in logs %}
+                    <div class="log-entry">
+                        <div>
+                            <span class="text-muted">[{{ log.timestamp }}]</span>
+                            <span class="text-white fw-bold">{{ log.model_name }}</span>
+                            <span class="{% if log.status == 'Success' %}log-success{% else %}log-error{% endif %} fw-bold ms-1">{{ log.status }}</span>
+                        </div>
+                        <div class="text-secondary">&gt; {{ log.message }}</div>
+                        {% if log.metrics %}
+                        <div class="text-info">&gt; {{ log.metrics }}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-muted">No training logs match the current filter.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

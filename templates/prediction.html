@@ -1,0 +1,458 @@
+{% extends "base.html" %}
+
+{% block title %}AI Forecasting — Stockwala AI{% endblock %}
+{% block header_title %}AI Forecasting Workspace{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <!-- Left Column: Controls & Snapshot -->
+    <div class="col-xl-4 col-lg-5">
+        <div class="card-saas mb-3">
+            <h3 class="section-title mb-3"><i class="fa-solid fa-sliders"></i>Forecast Configuration</h3>
+
+            <form method="POST" action="{{ url_for('predictions.index') }}" data-loading-text="Running AI forecasting pipeline...">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="mb-3">
+                    <label for="ticker" class="form-label">Stock Ticker</label>
+                    <select class="form-select" id="ticker" name="ticker">
+                        {% for s in stocks %}
+                        <option value="{{ s.ticker }}" {% if s.ticker == selected_ticker %}selected{% endif %}>
+                            {{ s.ticker }} — {{ s.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Execution Mode</label>
+                    <div class="d-grid gap-2" style="grid-template-columns: 1fr 1fr;">
+                        <input type="radio" class="btn-check" name="action_mode" id="modeCompare" value="compare" {% if action_mode == 'compare' %}checked{% endif %}>
+                        <label class="btn btn-pill-option text-center" for="modeCompare">
+                            <i class="fa-solid fa-layer-group me-1"></i>Compare All 4
+                        </label>
+                        <input type="radio" class="btn-check" name="action_mode" id="modeSingle" value="single" {% if action_mode != 'compare' %}checked{% endif %}>
+                        <label class="btn btn-pill-option text-center" for="modeSingle">
+                            <i class="fa-solid fa-cube me-1"></i>Single Model
+                        </label>
+                    </div>
+                </div>
+
+                <div class="mb-3" id="singleModelGroup">
+                    <label for="model" class="form-label">Machine Learning Model</label>
+                    <select class="form-select" id="model" name="model">
+                        {% for m in supported_models %}
+                        <option value="{{ m }}" {% if m == selected_model %}selected{% endif %}>{{ m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Forecast Horizon</label>
+                    <div class="d-grid gap-2" style="grid-template-columns: 1fr 1fr 1fr;">
+                        <input type="radio" class="btn-check" name="horizon" id="h1" value="1" {% if selected_horizon == 1 %}checked{% endif %}>
+                        <label class="btn btn-pill-option text-center" for="h1">1 Day</label>
+                        <input type="radio" class="btn-check" name="horizon" id="h7" value="7" {% if selected_horizon == 7 %}checked{% endif %}>
+                        <label class="btn btn-pill-option text-center" for="h7">7 Days</label>
+                        <input type="radio" class="btn-check" name="horizon" id="h30" value="30" {% if selected_horizon == 30 %}checked{% endif %}>
+                        <label class="btn btn-pill-option text-center" for="h30">30 Days</label>
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input bg-dark border-secondary" type="checkbox" id="syncNews" name="sync_news" value="1">
+                    <label class="form-check-label text-secondary small" for="syncNews">Sync live RSS news feeds (slightly slower)</label>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2">
+                    <i class="fa-solid fa-wand-magic-sparkles me-2"></i>Run AI Prediction
+                </button>
+            </form>
+        </div>
+
+        {% if prices %}
+        <div class="card-saas mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-circle-info"></i>Snapshot ({{ selected_ticker }})</h3>
+                <a href="{{ url_for('stocks.detail', ticker=selected_ticker) }}" class="btn btn-soft btn-sm py-1 px-2">Deep Dive</a>
+            </div>
+            <div class="d-grid gap-2 small">
+                <div class="d-flex justify-content-between pb-2 border-bottom" style="border-color: var(--border-subtle) !important;">
+                    <span class="text-secondary">Latest Trading Date</span>
+                    <span class="fw-semibold tabular-nums">{{ prices.date }}</span>
+                </div>
+                <div class="d-flex justify-content-between pb-2 border-bottom" style="border-color: var(--border-subtle) !important;">
+                    <span class="text-secondary">Open / Close</span>
+                    <span class="fw-semibold tabular-nums">${{ "%.2f" | format(prices.open) }} / ${{ "%.2f" | format(prices.close) }}</span>
+                </div>
+                <div class="d-flex justify-content-between pb-2 border-bottom" style="border-color: var(--border-subtle) !important;">
+                    <span class="text-secondary">Day High / Low</span>
+                    <span class="fw-semibold tabular-nums">${{ "%.2f" | format(prices.high) }} / ${{ "%.2f" | format(prices.low) }}</span>
+                </div>
+                <div class="d-flex justify-content-between pb-2 border-bottom" style="border-color: var(--border-subtle) !important;">
+                    <span class="text-secondary">Daily Change</span>
+                    <span class="fw-semibold tabular-nums {% if prices.pct_change >= 0 %}text-success{% else %}text-danger{% endif %}">
+                        {{ "%+.2f" | format(prices.change) }} ({{ "%+.2f" | format(prices.pct_change) }}%)
+                    </span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-secondary">Volume</span>
+                    <span class="fw-semibold tabular-nums">{{ "{:,}".format(prices.volume) }}</span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if signals %}
+        <div class="card-saas">
+            <h3 class="section-title mb-3"><i class="fa-solid fa-wave-square"></i>Technical Signals</h3>
+            <div class="row g-2">
+                <div class="col-6">
+                    <div class="p-2 rounded-3" style="background: rgba(148,163,184,0.06); border: 1px solid var(--border-subtle);">
+                        <div class="text-muted" style="font-size: 0.7rem;">RSI (14)</div>
+                        <div class="fw-bold tabular-nums">{{ signals.rsi }}</div>
+                        <span class="badge-soft badge-{{ 'bull' if signals.rsi_badge == 'success' else ('bear' if signals.rsi_badge == 'danger' else 'neutral') }}" style="font-size: 0.66rem;">{{ signals.rsi_label }}</span>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 rounded-3" style="background: rgba(148,163,184,0.06); border: 1px solid var(--border-subtle);">
+                        <div class="text-muted" style="font-size: 0.7rem;">MACD</div>
+                        <div class="fw-bold tabular-nums">{{ signals.macd }}</div>
+                        <span class="badge-soft badge-{{ 'bull' if signals.macd_badge == 'success' else 'bear' }}" style="font-size: 0.66rem;">{{ signals.macd_label }}</span>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 rounded-3" style="background: rgba(148,163,184,0.06); border: 1px solid var(--border-subtle);">
+                        <div class="text-muted" style="font-size: 0.7rem;">SMA 10 / 50</div>
+                        <div class="fw-bold small tabular-nums">${{ "%.1f" | format(signals.sma_10) }} / ${{ "%.1f" | format(signals.sma_50) }}</div>
+                        <span class="badge-soft badge-{{ 'bull' if signals.trend_badge == 'success' else 'bear' }}" style="font-size: 0.66rem;">{{ signals.trend_label }}</span>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 rounded-3" style="background: rgba(148,163,184,0.06); border: 1px solid var(--border-subtle);">
+                        <div class="text-muted" style="font-size: 0.7rem;">Bollinger</div>
+                        <div class="fw-bold small tabular-nums">${{ "%.1f" | format(signals.bb_lower) }}–${{ "%.1f" | format(signals.bb_upper) }}</div>
+                        <span class="badge-soft badge-{{ 'warn' if signals.bb_badge == 'warning' else ('bull' if signals.bb_badge == 'success' else 'neutral') }}" style="font-size: 0.66rem;">{{ signals.bb_label }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Right Column: Results & Visuals -->
+    <div class="col-xl-8 col-lg-7">
+        {% set active = comparison or result %}
+        {% if active %}
+        <!-- Forecast Summary Cards -->
+        <div class="row g-3 mb-3">
+            <div class="col-sm-4">
+                <div class="card-saas h-100">
+                    <div class="stat-label">Current Close</div>
+                    <div class="stat-value">${{ "%.2f" | format(active.current_price) }}</div>
+                    <div class="stat-meta">As of {{ active.prediction_date }}</div>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <div class="card-saas h-100">
+                    <div class="stat-label">{% if comparison %}Ensemble Forecast{% else %}{{ active.model_name }}{% endif %}</div>
+                    <div class="stat-value {% if active.price_change >= 0 %}text-success{% else %}text-danger{% endif %}">
+                        ${{ "%.2f" | format(active.predicted_price) }}
+                    </div>
+                    <div class="stat-meta">Target: {{ active.target_date }} ({{ active.horizon_days }}d)</div>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <div class="card-saas h-100">
+                    <div class="stat-label">Projected Move</div>
+                    <div class="stat-value {% if active.price_change >= 0 %}text-success{% else %}text-danger{% endif %}">
+                        {{ "%+.2f" | format(active.pct_change) }}%
+                    </div>
+                    <div class="stat-meta tabular-nums">{{ "%+.2f" | format(active.price_change) }} USD per share</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart Card -->
+        <div class="card-saas mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h3 class="section-title">
+                    <i class="fa-solid fa-chart-line"></i>
+                    {% if comparison %}Multi-Model Actual vs Predicted ({{ selected_ticker }}){% else %}Actual vs Predicted — {{ active.model_name }}{% endif %}
+                </h3>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ url_for('predictions.export_pdf', ticker=selected_ticker, model=(comparison.best_model if comparison else selected_model), horizon=selected_horizon) }}" class="btn btn-soft-danger btn-sm">
+                        <i class="fa-solid fa-file-pdf me-1"></i>PDF Report
+                    </a>
+                    <a href="{{ url_for('predictions.export_csv', ticker=selected_ticker) }}" class="btn btn-soft-success btn-sm">
+                        <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+                    </a>
+                </div>
+            </div>
+            <div style="height: 330px;">
+                {% if comparison %}
+                <canvas id="compareChart" data-payload='{{ comparison | tojson }}'></canvas>
+                {% else %}
+                <canvas id="predictionChart"
+                        data-comparison='{{ result.comparison | tojson }}'
+                        data-target-date="{{ result.target_date }}"
+                        data-predicted-price="{{ result.predicted_price }}"></canvas>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Model Comparison Table (Compare Mode) -->
+        {% if comparison %}
+        <div class="card-saas mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-table"></i>Model-by-Model Breakdown</h3>
+                <span class="badge-soft badge-brand"><i class="fa-solid fa-trophy"></i>Best Accuracy: {{ comparison.best_model }}</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-saas">
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th class="text-end">Forecast</th>
+                            <th class="text-end">Move</th>
+                            <th class="text-end">RMSE</th>
+                            <th class="text-end">R&sup2;</th>
+                            <th>Val Accuracy</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in comparison.models %}
+                        <tr>
+                            <td class="fw-semibold text-white">
+                                {{ m.model_name }}
+                                {% if m.model_name == comparison.best_model %}
+                                <span class="badge-soft badge-bull ms-1" style="font-size: 0.65rem;">Top</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end fw-bold tabular-nums">${{ "%.2f" | format(m.predicted_price) }}</td>
+                            <td class="text-end tabular-nums">
+                                <span class="badge-soft {% if m.pct_change >= 0 %}badge-bull{% else %}badge-bear{% endif %}">
+                                    {{ "%+.2f" | format(m.pct_change) }}%
+                                </span>
+                            </td>
+                            <td class="text-end small text-secondary tabular-nums">{{ "%.2f" | format(m.metrics.rmse) if m.metrics and m.metrics.rmse is defined else 'N/A' }}</td>
+                            <td class="text-end small text-secondary tabular-nums">{{ "%.3f" | format(m.metrics.r2) if m.metrics and m.metrics.r2 is defined else 'N/A' }}</td>
+                            <td style="min-width: 140px;">
+                                {% if m.metrics and m.metrics.accuracy is defined %}
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height: 6px; background: rgba(148,163,184,0.12);">
+                                        <div class="progress-bar bg-primary" style="width: {{ m.metrics.accuracy }}%;"></div>
+                                    </div>
+                                    <span class="small fw-semibold tabular-nums">{{ "%.1f" | format(m.metrics.accuracy) }}%</span>
+                                </div>
+                                {% else %}
+                                <span class="text-muted small">N/A</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% elif result.metrics %}
+        <div class="card-saas mb-3">
+            <h3 class="section-title mb-3"><i class="fa-solid fa-award"></i>Model Validation Metrics ({{ result.model_name }})</h3>
+            <div class="row g-3 text-center">
+                <div class="col-3">
+                    <div class="stat-label">Accuracy</div>
+                    <div class="h4 fw-bold text-success tabular-nums mb-0">{{ result.metrics.accuracy }}%</div>
+                </div>
+                <div class="col-3">
+                    <div class="stat-label">RMSE</div>
+                    <div class="h4 fw-bold text-white tabular-nums mb-0">{{ "%.2f" | format(result.metrics.rmse) }}</div>
+                </div>
+                <div class="col-3">
+                    <div class="stat-label">MSE</div>
+                    <div class="h4 fw-bold text-white tabular-nums mb-0">{{ "%.2f" | format(result.metrics.mse) }}</div>
+                </div>
+                <div class="col-3">
+                    <div class="stat-label">R&sup2; Score</div>
+                    <div class="h4 fw-bold text-info tabular-nums mb-0">{{ "%.3f" | format(result.metrics.r2) }}</div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Sentiment & Headlines -->
+        {% if sentiment %}
+        <div class="card-saas">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-heart-pulse"></i>News Sentiment Context ({{ selected_ticker }})</h3>
+                <a href="{{ url_for('sentiment.index', ticker=selected_ticker) }}" class="btn btn-soft btn-sm">All News</a>
+            </div>
+            <div class="row g-4 align-items-center mb-3">
+                <div class="col-md-4">
+                    <div class="text-center p-3 rounded-4" style="background: rgba(148,163,184,0.06); border: 1px solid var(--border-subtle);">
+                        <div class="stat-label">Aggregate Score</div>
+                        <div class="display-6 fw-bold tabular-nums {% if sentiment.avg_score >= 0.05 %}text-success{% elif sentiment.avg_score <= -0.05 %}text-danger{% else %}text-secondary{% endif %}">
+                            {{ "%+.3f" | format(sentiment.avg_score) }}
+                        </div>
+                        <span class="badge-soft {% if sentiment.avg_score >= 0.05 %}badge-sentiment-positive{% elif sentiment.avg_score <= -0.05 %}badge-sentiment-negative{% else %}badge-sentiment-neutral{% endif %} mt-1">
+                            {{ sentiment.avg_label }}
+                        </span>
+                        <div class="text-muted mt-2" style="font-size: 0.72rem;">{{ sentiment.total_articles }} articles scored</div>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    {% set total_s = sentiment.positive_count + sentiment.neutral_count + sentiment.negative_count or 1 %}
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1"><span class="text-secondary">Positive</span><span class="text-success fw-semibold tabular-nums">{{ sentiment.positive_count }}</span></div>
+                        <div class="progress" style="height: 7px; background: rgba(148,163,184,0.1);"><div class="progress-bar bg-success" style="width: {{ '%.1f' | format((sentiment.positive_count / total_s) * 100) }}%;"></div></div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1"><span class="text-secondary">Neutral</span><span class="text-secondary fw-semibold tabular-nums">{{ sentiment.neutral_count }}</span></div>
+                        <div class="progress" style="height: 7px; background: rgba(148,163,184,0.1);"><div class="progress-bar bg-secondary" style="width: {{ '%.1f' | format((sentiment.neutral_count / total_s) * 100) }}%;"></div></div>
+                    </div>
+                    <div>
+                        <div class="d-flex justify-content-between small mb-1"><span class="text-secondary">Negative</span><span class="text-danger fw-semibold tabular-nums">{{ sentiment.negative_count }}</span></div>
+                        <div class="progress" style="height: 7px; background: rgba(148,163,184,0.1);"><div class="progress-bar bg-danger" style="width: {{ '%.1f' | format((sentiment.negative_count / total_s) * 100) }}%;"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            {% if sentiment.recent_news %}
+            <div class="border-top pt-3" style="border-color: var(--border-subtle) !important;">
+                {% for article in sentiment.recent_news[:4] %}
+                <div class="d-flex justify-content-between align-items-start gap-3 py-2 border-bottom border-secondary border-opacity-10">
+                    <div class="small text-white">
+                        {% if article.url %}
+                        <a href="{{ article.url }}" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-none">{{ article.title }}</a>
+                        {% else %}
+                        {{ article.title }}
+                        {% endif %}
+                        <div class="text-muted" style="font-size: 0.7rem;">{{ article.source }} &bull; {{ article.published_at }}</div>
+                    </div>
+                    <span class="badge-soft {% if article.sentiment_label == 'Positive' %}badge-sentiment-positive{% elif article.sentiment_label == 'Negative' %}badge-sentiment-negative{% else %}badge-sentiment-neutral{% endif %} flex-shrink-0">
+                        {{ "%+.2f" | format(article.sentiment_score) }}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="card-saas empty-state py-5">
+            <div class="empty-state-icon mx-auto"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+            <h4 class="fw-bold text-white mb-2">Ready to Forecast {{ selected_ticker }}</h4>
+            <p class="text-secondary small mx-auto mb-4" style="max-width: 440px;">
+                Choose <b>Compare All 4</b> to generate a multi-model ensemble consensus with RMSE &amp; R&sup2; rankings, or run a single model on your preferred horizon.
+            </p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Show/hide single model selector based on execution mode
+    const modeCompare = document.getElementById("modeCompare");
+    const modeSingle = document.getElementById("modeSingle");
+    const modelGroup = document.getElementById("singleModelGroup");
+    function syncModeUI() {
+        if (!modelGroup || !modeCompare) return;
+        modelGroup.style.display = modeCompare.checked ? "none" : "block";
+    }
+    if (modeCompare && modeSingle) {
+        modeCompare.addEventListener("change", syncModeUI);
+        modeSingle.addEventListener("change", syncModeUI);
+        syncModeUI();
+    }
+
+    // Single-model chart
+    const singleEl = document.getElementById("predictionChart");
+    if (singleEl) {
+        const comp = JSON.parse(singleEl.getAttribute("data-comparison"));
+        const dates = comp.map(i => i.date);
+        const actuals = comp.map(i => i.actual);
+        const preds = comp.map(i => i.predicted);
+        dates.push(singleEl.dataset.targetDate);
+        actuals.push(null);
+        preds.push(Number(singleEl.dataset.predictedPrice));
+
+        new Chart(singleEl.getContext("2d"), {
+            type: "line",
+            data: {
+                labels: dates,
+                datasets: [
+                    { label: "Actual Close ($)", data: actuals, borderColor: "#10B981", backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 2, tension: 0.2, pointRadius: 1.5, fill: true },
+                    {
+                        label: "Model Forecast ($)",
+                        data: preds,
+                        borderColor: "#6366F1",
+                        borderWidth: 2.5,
+                        tension: 0.2,
+                        pointRadius: ctx => ctx.dataIndex === dates.length - 1 ? 5 : 1.5,
+                        segment: { borderDash: ctx => ctx.p1DataIndex === dates.length - 1 ? [6, 4] : undefined }
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                scales: {
+                    x: { grid: { color: "rgba(148,163,184,0.06)" }, ticks: { maxTicksLimit: 8, font: { size: 10 } } },
+                    y: { grid: { color: "rgba(148,163,184,0.08)" }, ticks: { callback: v => "$" + v, font: { size: 10 } } }
+                }
+            }
+        });
+    }
+
+    // Multi-model comparison overlay chart
+    const compareEl = document.getElementById("compareChart");
+    if (compareEl) {
+        const data = JSON.parse(compareEl.getAttribute("data-payload"));
+        const colors = { "Linear Regression": "#38BDF8", "Random Forest": "#6366F1", "XGBoost": "#F59E0B", "LSTM": "#F43F5E" };
+        const labels = [...data.dates, data.target_date];
+        const actuals = [...data.actuals, null];
+
+        const datasets = [{
+            label: "Actual Close",
+            data: actuals,
+            borderColor: "#10B981",
+            borderWidth: 2.8,
+            pointRadius: 0,
+            tension: 0.2
+        }];
+
+        data.models.forEach(m => {
+            const hist = data.model_series[m.model_name] || [];
+            datasets.push({
+                label: m.model_name,
+                data: [...hist, m.predicted_price],
+                borderColor: colors[m.model_name] || "#A78BFA",
+                borderWidth: 1.8,
+                tension: 0.2,
+                pointRadius: ctx => ctx.dataIndex === labels.length - 1 ? 4 : 0,
+                segment: { borderDash: ctx => ctx.p1DataIndex === labels.length - 1 ? [5, 4] : undefined }
+            });
+        });
+
+        new Chart(compareEl.getContext("2d"), {
+            type: "line",
+            data: { labels, datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: { legend: { position: "top", labels: { boxWidth: 10, usePointStyle: true } } },
+                scales: {
+                    x: { grid: { color: "rgba(148,163,184,0.06)" }, ticks: { maxTicksLimit: 8, font: { size: 10 } } },
+                    y: { grid: { color: "rgba(148,163,184,0.08)" }, ticks: { callback: v => "$" + v, font: { size: 10 } } }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

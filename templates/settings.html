@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Settings — Stockwala AI{% endblock %}
+{% block header_title %}Account &amp; Workspace Settings{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <!-- Profile -->
+    <div class="col-lg-6">
+        <div class="card-saas h-100">
+            <div class="d-flex align-items-center gap-3 mb-4 pb-3 border-bottom" style="border-color: var(--border-subtle) !important;">
+                <div class="avatar-circle" style="width: 48px; height: 48px; font-size: 1.2rem;">{{ current_user.username[0].upper() }}</div>
+                <div>
+                    <h3 class="h6 fw-bold text-white mb-0">{{ current_user.username }}</h3>
+                    <span class="badge-soft {% if current_user.is_admin %}badge-bear{% else %}badge-brand{% endif %} mt-1">{{ current_user.role | capitalize }}</span>
+                </div>
+            </div>
+
+            <h3 class="section-title mb-3"><i class="fa-solid fa-user"></i>Profile Details</h3>
+            <form action="{{ url_for('settings.update_profile') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3">
+                    <label for="profUsername" class="form-label">Username</label>
+                    <input type="text" class="form-control" id="profUsername" name="username" value="{{ current_user.username }}" required minlength="3" maxlength="32">
+                </div>
+                <div class="mb-4">
+                    <label for="profEmail" class="form-label">Email Address</label>
+                    <input type="email" class="form-control" id="profEmail" name="email" value="{{ current_user.email }}" required>
+                </div>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-2"></i>Save Profile</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Forecasting Preferences -->
+    <div class="col-lg-6">
+        <div class="card-saas h-100">
+            <h3 class="section-title mb-3"><i class="fa-solid fa-sliders"></i>Default Forecasting Preferences</h3>
+            <p class="text-secondary small mb-4">These defaults automatically pre-fill the AI Forecasting Workspace when you open it.</p>
+
+            <form action="{{ url_for('settings.update_preferences') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3">
+                    <label for="defTicker" class="form-label">Default Ticker</label>
+                    <select class="form-select" id="defTicker" name="default_ticker">
+                        {% for s in stocks %}
+                        <option value="{{ s.ticker }}" {% if s.ticker == prefs.default_ticker %}selected{% endif %}>{{ s.ticker }} — {{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="defModel" class="form-label">Default ML Model</label>
+                    <select class="form-select" id="defModel" name="default_model">
+                        {% for m in supported_models %}
+                        <option value="{{ m }}" {% if m == prefs.default_model %}selected{% endif %}>{{ m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label for="defHorizon" class="form-label">Default Forecast Horizon</label>
+                    <select class="form-select" id="defHorizon" name="default_horizon">
+                        {% for h in supported_horizons %}
+                        <option value="{{ h }}" {% if h == prefs.default_horizon %}selected{% endif %}>{{ h }} Trading Day{% if h > 1 %}s{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-check me-2"></i>Save Preferences</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Security / Password -->
+    <div class="col-12">
+        <div class="card-saas">
+            <h3 class="section-title mb-3"><i class="fa-solid fa-shield-halved"></i>Change Password</h3>
+            <form action="{{ url_for('settings.update_password') }}" method="POST" class="row g-3 align-items-end">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-md-3">
+                    <label for="curPw" class="form-label">Current Password</label>
+                    <input type="password" class="form-control" id="curPw" name="current_password" required>
+                </div>
+                <div class="col-md-3">
+                    <label for="newPw" class="form-label">New Password</label>
+                    <input type="password" class="form-control" id="newPw" name="new_password" required minlength="4">
+                </div>
+                <div class="col-md-3">
+                    <label for="confPw" class="form-label">Confirm New Password</label>
+                    <input type="password" class="form-control" id="confPw" name="confirm_password" required minlength="4">
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-soft w-100 py-2"><i class="fa-solid fa-key me-2"></i>Update Password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

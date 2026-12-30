@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Forecast History — Stockwala AI{% endblock %}
+{% block header_title %}Forecast History{% endblock %}
+
+{% block content %}
+<!-- KPI Row -->
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card-saas card-stat">
+            <div class="stat-label">Matching Records</div>
+            <div class="stat-value">{{ total_count }}</div>
+            <div class="stat-meta">Stored in SQLite</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-saas card-stat">
+            <div class="stat-label">Reconciled Actuals</div>
+            <div class="stat-value text-success">{{ reconciled_count }}</div>
+            <div class="stat-meta">Verified against closing prices</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-saas card-stat">
+            <div class="stat-label">Avg Absolute Error</div>
+            <div class="stat-value">{% if avg_error_pct is not none %}{{ "%.2f" | format(avg_error_pct) }}%{% else %}N/A{% endif %}</div>
+            <div class="stat-meta">Across verified predictions</div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters & Actions -->
+<div class="card-saas mb-3">
+    <form method="GET" action="{{ url_for('history.index') }}" class="row g-2 align-items-end">
+        <div class="col-md-3 col-sm-6">
+            <label class="form-label">Search</label>
+            <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="Ticker, company, or model...">
+        </div>
+        <div class="col-md-2 col-sm-6">
+            <label class="form-label">Ticker</label>
+            <select name="ticker" class="form-select form-select-sm">
+                <option value="">All Tickers</option>
+                {% for s in stocks %}
+                <option value="{{ s.ticker }}" {% if s.ticker == ticker_filter %}selected{% endif %}>{{ s.ticker }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2 col-sm-6">
+            <label class="form-label">Model</label>
+            <select name="model" class="form-select form-select-sm">
+                <option value="">All Models</option>
+                {% for m in supported_models %}
+                <option value="{{ m }}" {% if m == model_filter %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2 col-sm-6">
+            <label class="form-label">Horizon</label>
+            <select name="horizon" class="form-select form-select-sm">
+                <option value="">All Horizons</option>
+                <option value="1" {% if horizon_filter == 1 %}selected{% endif %}>1 Day</option>
+                <option value="7" {% if horizon_filter == 7 %}selected{% endif %}>7 Days</option>
+                <option value="30" {% if horizon_filter == 30 %}selected{% endif %}>30 Days</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1"><i class="fa-solid fa-filter me-1"></i>Filter</button>
+            <a href="{{ url_for('history.index') }}" class="btn btn-soft btn-sm" title="Reset"><i class="fa-solid fa-xmark"></i></a>
+            <a href="{{ url_for('predictions.export_csv', ticker=ticker_filter, model=model_filter, horizon=horizon_filter or '', q=search_q) }}" class="btn btn-soft-success btn-sm" title="Export Filtered CSV">
+                <i class="fa-solid fa-file-csv"></i>
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Table -->
+<div class="card-saas">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h3 class="section-title"><i class="fa-solid fa-table-list"></i>Prediction Ledger</h3>
+        <form action="{{ url_for('history.reconcile') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-soft btn-sm">
+                <i class="fa-solid fa-arrows-rotate me-1"></i>Sync Actual Prices
+            </button>
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-saas table-hover">
+            <thead>
+                <tr>
+                    <th>Ticker</th>
+                    <th>Model</th>
+                    <th>Prediction Date</th>
+                    <th>Target Date</th>
+                    <th>Horizon</th>
+                    <th class="text-end">Predicted</th>
+                    <th class="text-end">Actual</th>
+                    <th class="text-end">Variance</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if records %}
+                    {% for r in records %}
+                    <tr>
+                        <td><a href="{{ url_for('stocks.detail', ticker=r.ticker) }}" class="ticker-pill">{{ r.ticker }}</a></td>
+                        <td class="fw-medium">{{ r.model_name }}</td>
+                        <td class="small text-secondary tabular-nums">{{ r.prediction_date }}</td>
+                        <td class="small tabular-nums">{{ r.target_date }}</td>
+                        <td><span class="badge-soft badge-neutral">{{ r.horizon_days }}d</span></td>
+                        <td class="text-end fw-bold tabular-nums">${{ "%.2f" | format(r.predicted_price) }}</td>
+                        <td class="text-end tabular-nums">
+                            {% if r.actual_price is not none %}
+                                <span class="text-success fw-semibold">${{ "%.2f" | format(r.actual_price) }}</span>
+                            {% else %}
+                                <span class="text-muted small">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end tabular-nums">
+                            {% if r.actual_price is not none and r.actual_price != 0 %}
+                                {% set diff = r.predicted_price - r.actual_price %}
+                                {% set pct = (diff / r.actual_price) * 100 %}
+                                <span class="badge-soft {% if pct | abs <= 2 %}badge-bull{% elif pct | abs <= 5 %}badge-warn{% else %}badge-bear{% endif %}">
+                                    {{ "%+.2f" | format(pct) }}%
+                                </span>
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <form action="{{ url_for('history.delete', pred_id=r.id) }}" method="POST" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-soft-danger btn-sm py-1 px-2"
+                                        data-confirm-title="Delete Prediction"
+                                        data-confirm-message="Remove the {{ r.model_name }} forecast for {{ r.ticker }} targeting {{ r.target_date }}?">
+                                    <i class="fa-regular fa-trash-can"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="9" class="empty-state py-5">No predictions match your filters. Run a forecast to populate history.</td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

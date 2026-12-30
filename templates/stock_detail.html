@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+
+{% block title %}{{ stock.ticker }} — Stock Analytics — Stockwala AI{% endblock %}
+{% block header_title %}{{ stock.ticker }} Stock Analytics{% endblock %}
+
+{% block content %}
+<!-- Header Summary -->
+<div class="card-saas mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <a href="{{ url_for('dashboard.index') }}" class="btn btn-soft btn-sm py-0 px-2"><i class="fa-solid fa-arrow-left"></i></a>
+                <span class="ticker-pill fs-6">{{ stock.ticker }}</span>
+                <span class="badge-soft badge-neutral">{{ stock.sector or 'Unknown' }}</span>
+            </div>
+            <h2 class="h4 fw-bold text-white mb-1">{{ stock.name }}</h2>
+            <div class="d-flex align-items-baseline gap-3 flex-wrap">
+                <span class="display-6 fw-bold tabular-nums text-white">${{ "%.2f" | format(latest.close) }}</span>
+                <span class="badge-soft {% if latest.pct_change >= 0 %}badge-bull{% else %}badge-bear{% endif %} fs-6 tabular-nums">
+                    {{ "%+.2f" | format(latest.change) }} ({{ "%+.2f" | format(latest.pct_change) }}%)
+                </span>
+                <span class="text-muted small">Latest close: {{ latest.date }}</span>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <form action="{{ url_for('stocks.refresh', ticker=stock.ticker) }}" method="POST" data-loading-text="Downloading fresh market history...">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-soft"><i class="fa-solid fa-arrows-rotate me-2"></i>Refresh Data</button>
+            </form>
+            <a href="{{ url_for('predictions.export_pdf', ticker=stock.ticker, horizon=1) }}" class="btn btn-soft-danger">
+                <i class="fa-solid fa-file-pdf me-2"></i>PDF Report
+            </a>
+            <a href="{{ url_for('predictions.index', ticker=stock.ticker, mode='compare') }}" class="btn btn-primary">
+                <i class="fa-solid fa-wand-magic-sparkles me-2"></i>AI Forecast
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Signal Cards -->
+{% if signals %}
+<div class="row g-3 mb-3">
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card-saas p-3 h-100">
+            <div class="stat-label">RSI (14)</div>
+            <div class="h5 fw-bold tabular-nums mb-1">{{ signals.rsi }}</div>
+            <span class="badge-soft badge-{{ 'bull' if signals.rsi_badge == 'success' else ('bear' if signals.rsi_badge == 'danger' else 'neutral') }}">{{ signals.rsi_label }}</span>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card-saas p-3 h-100">
+            <div class="stat-label">MACD</div>
+            <div class="h5 fw-bold tabular-nums mb-1">{{ signals.macd }}</div>
+            <span class="badge-soft badge-{{ 'bull' if signals.macd_badge == 'success' else 'bear' }}">{{ signals.macd_label }}</span>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card-saas p-3 h-100">
+            <div class="stat-label">Trend (SMA)</div>
+            <div class="h5 fw-bold tabular-nums mb-1">${{ "%.2f" | format(signals.sma_10) }}</div>
+            <span class="badge-soft badge-{{ 'bull' if signals.trend_badge == 'success' else 'bear' }}">{{ signals.trend_label }}</span>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card-saas p-3 h-100">
+            <div class="stat-label">52W High</div>
+            <div class="h5 fw-bold tabular-nums mb-1">${{ "%.2f" | format(signals.high_52w) }}</div>
+            <div class="text-muted" style="font-size: 0.72rem;">Yearly peak</div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card-saas p-3 h-100">
+            <div class="stat-label">52W Low</div>
+            <div class="h5 fw-bold tabular-nums mb-1">${{ "%.2f" | format(signals.low_52w) }}</div>
+            <div class="text-muted" style="font-size: 0.72rem;">Yearly floor</div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card-saas p-3 h-100">
+            <div class="stat-label">Avg Vol (20d)</div>
+            <div class="h5 fw-bold tabular-nums mb-1">{{ "{:,.0f}".format(signals.avg_volume / 1000000) }}M</div>
+            <div class="text-muted" style="font-size: 0.72rem;">Shares / day</div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Main Price + Indicators Chart -->
+<div class="card-saas mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h3 class="section-title"><i class="fa-solid fa-chart-area"></i>Price Action &amp; Overlays</h3>
+        <div class="nav-pills-saas">
+            {% for r, lbl in [(30, '1M'), (90, '3M'), (180, '6M'), (252, '1Y'), (504, '2Y')] %}
+            <a class="nav-link py-1 px-2 {% if selected_range == r %}active{% endif %}" href="{{ url_for('stocks.detail', ticker=stock.ticker, range=r) }}">{{ lbl }}</a>
+            {% endfor %}
+        </div>
+    </div>
+    <div style="height: 360px;">
+        <canvas id="priceIndicatorChart" data-payload='{{ chart_data | tojson }}'></canvas>
+    </div>
+</div>
+
+<!-- RSI & MACD Oscillators -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="card-saas h-100">
+            <h3 class="section-title mb-3"><i class="fa-solid fa-gauge"></i>RSI (14) Oscillator</h3>
+            <div style="height: 210px;">
+                <canvas id="rsiChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-saas h-100">
+            <h3 class="section-title mb-3"><i class="fa-solid fa-bars-staggered"></i>MACD (12, 26, 9)</h3>
+            <div style="height: 210px;">
+                <canvas id="macdChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bottom Grid: Prediction History & News -->
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card-saas h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-clock-rotate-left"></i>Recent Forecasts for {{ stock.ticker }}</h3>
+                <a href="{{ url_for('history.index', ticker=stock.ticker) }}" class="btn btn-soft btn-sm">Full History</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-saas">
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th>Target Date</th>
+                            <th class="text-end">Predicted</th>
+                            <th class="text-end">Actual</th>
+                            <th>Horizon</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if predictions %}
+                            {% for p in predictions %}
+                            <tr>
+                                <td class="fw-medium">{{ p.model_name }}</td>
+                                <td class="small tabular-nums">{{ p.target_date }}</td>
+                                <td class="text-end fw-bold tabular-nums">${{ "%.2f" | format(p.predicted_price) }}</td>
+                                <td class="text-end small tabular-nums">
+                                    {% if p.actual_price is not none %}<span class="text-success">${{ "%.2f" | format(p.actual_price) }}</span>{% else %}<span class="text-muted">Pending</span>{% endif %}
+                                </td>
+                                <td><span class="badge-soft badge-neutral">{{ p.horizon_days }}d</span></td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr><td colspan="5" class="empty-state py-4">No predictions saved for {{ stock.ticker }} yet.</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card-saas h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="section-title"><i class="fa-solid fa-newspaper"></i>Sentiment News</h3>
+                <span class="badge-soft {% if sentiment.avg_score >= 0.05 %}badge-sentiment-positive{% elif sentiment.avg_score <= -0.05 %}badge-sentiment-negative{% else %}badge-sentiment-neutral{% endif %}">
+                    {{ sentiment.avg_label }} ({{ "%+.2f" | format(sentiment.avg_score) }})
+                </span>
+            </div>
+            {% if sentiment.recent_news %}
+                {% for item in sentiment.recent_news %}
+                <div class="news-item">
+                    <div class="small fw-semibold text-white mb-1">
+                        {% if item.url %}
+                        <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-none">{{ item.title }}</a>
+                        {% else %}
+                        {{ item.title }}
+                        {% endif %}
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="text-muted" style="font-size: 0.7rem;">{{ item.source }} &bull; {{ item.published_at }}</span>
+                        <span class="badge-soft {% if item.sentiment_label == 'Positive' %}badge-sentiment-positive{% elif item.sentiment_label == 'Negative' %}badge-sentiment-negative{% else %}badge-sentiment-neutral{% endif %}" style="font-size: 0.68rem;">
+                            {{ "%+.2f" | format(item.sentiment_score) }}
+                        </span>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state py-4">No news articles recorded for {{ stock.ticker }}.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const el = document.getElementById("priceIndicatorChart");
+    if (!el) return;
+    const d = JSON.parse(el.getAttribute("data-payload"));
+    if (!d.dates || !d.dates.length) return;
+
+    // 1. Price + SMA + Bollinger Bands
+    new Chart(el.getContext("2d"), {
+        type: "line",
+        data: {
+            labels: d.dates,
+            datasets: [
+                { label: "Close", data: d.close, borderColor: "#F8FAFC", backgroundColor: "rgba(99,102,241,0.10)", borderWidth: 2.2, pointRadius: 0, fill: true, tension: 0.15 },
+                { label: "SMA 10", data: d.sma_10, borderColor: "#38BDF8", borderWidth: 1.5, pointRadius: 0, tension: 0.15 },
+                { label: "SMA 50", data: d.sma_50, borderColor: "#F59E0B", borderWidth: 1.5, pointRadius: 0, tension: 0.15 },
+                { label: "BB Upper", data: d.bb_upper, borderColor: "rgba(148,163,184,0.45)", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 },
+                { label: "BB Lower", data: d.bb_lower, borderColor: "rgba(148,163,184,0.45)", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: { legend: { position: "top", align: "end", labels: { boxWidth: 10, usePointStyle: true } } },
+            scales: {
+                x: { grid: { color: "rgba(148,163,184,0.06)" }, ticks: { maxTicksLimit: 10, font: { size: 10 } } },
+                y: { grid: { color: "rgba(148,163,184,0.08)" }, ticks: { callback: v => "$" + v, font: { size: 10 } } }
+            }
+        }
+    });
+
+    // 2. RSI Chart
+    const rsiEl = document.getElementById("rsiChart");
+    if (rsiEl) {
+        new Chart(rsiEl.getContext("2d"), {
+            type: "line",
+            data: {
+                labels: d.dates,
+                datasets: [
+                    { label: "RSI (14)", data: d.rsi_14, borderColor: "#A78BFA", borderWidth: 2, pointRadius: 0, tension: 0.2 },
+                    { label: "Overbought (70)", data: d.dates.map(() => 70), borderColor: "rgba(244,63,94,0.5)", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 },
+                    { label: "Oversold (30)", data: d.dates.map(() => 30), borderColor: "rgba(16,185,129,0.5)", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { maxTicksLimit: 6, font: { size: 10 } } },
+                    y: { min: 0, max: 100, grid: { color: "rgba(148,163,184,0.08)" }, ticks: { font: { size: 10 } } }
+                }
+            }
+        });
+    }
+
+    // 3. MACD Chart
+    const macdEl = document.getElementById("macdChart");
+    if (macdEl) {
+        new Chart(macdEl.getContext("2d"), {
+            data: {
+                labels: d.dates,
+                datasets: [
+                    {
+                        type: "bar",
+                        label: "Histogram",
+                        data: d.macd_hist,
+                        backgroundColor: d.macd_hist.map(v => (v ?? 0) >= 0 ? "rgba(16,185,129,0.45)" : "rgba(244,63,94,0.45)")
+                    },
+                    { type: "line", label: "MACD", data: d.macd_line, borderColor: "#38BDF8", borderWidth: 1.8, pointRadius: 0 },
+                    { type: "line", label: "Signal", data: d.macd_signal, borderColor: "#F59E0B", borderWidth: 1.5, pointRadius: 0 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: "top", align: "end", labels: { boxWidth: 10 } } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { maxTicksLimit: 6, font: { size: 10 } } },
+                    y: { grid: { color: "rgba(148,163,184,0.08)" }, ticks: { font: { size: 10 } } }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

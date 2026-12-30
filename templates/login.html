@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In — Stockwala AI{% endblock %}
+
+{% block auth_content %}
+<div class="auth-wrapper">
+    <!-- Brand Hero -->
+    <div class="auth-hero">
+        <div class="d-flex align-items-center gap-3">
+            <span class="brand-mark" style="width: 44px; height: 44px; font-size: 1.2rem;">
+                <i class="fa-solid fa-chart-line"></i>
+            </span>
+            <div>
+                <div class="fs-4 fw-bold text-white lh-1">Stockwala AI</div>
+                <div class="brand-subtitle mt-1">Quantitative Analytics Platform</div>
+            </div>
+        </div>
+
+        <div class="my-auto py-5" style="max-width: 520px;">
+            <span class="badge-soft badge-brand mb-3"><i class="fa-solid fa-bolt"></i> Multi-Model Forecasting Engine</span>
+            <h1 class="display-6 fw-bold text-white mb-3" style="letter-spacing: -0.03em;">
+                Predict market moves with AI precision &amp; live sentiment.
+            </h1>
+            <p class="text-secondary mb-4">
+                Compare Linear Regression, Random Forest, XGBoost, and Neural Network forecasts side-by-side alongside real-time technical indicators and financial news sentiment.
+            </p>
+
+            <div class="d-grid gap-3">
+                <div class="auth-feature">
+                    <span class="stat-icon icon-primary" style="width: 38px; height: 38px;"><i class="fa-solid fa-layer-group"></i></span>
+                    <div>
+                        <div class="text-white fw-semibold small">4-Model Ensemble Comparison</div>
+                        <div class="text-muted small">Real chronological validation metrics (RMSE, R&sup2;, Accuracy).</div>
+                    </div>
+                </div>
+                <div class="auth-feature">
+                    <span class="stat-icon icon-success" style="width: 38px; height: 38px;"><i class="fa-solid fa-wave-square"></i></span>
+                    <div>
+                        <div class="text-white fw-semibold small">Interactive Technical Indicators</div>
+                        <div class="text-muted small">SMA 10/50, Bollinger Bands, RSI-14, and MACD charts.</div>
+                    </div>
+                </div>
+                <div class="auth-feature">
+                    <span class="stat-icon icon-info" style="width: 38px; height: 38px;"><i class="fa-solid fa-newspaper"></i></span>
+                    <div>
+                        <div class="text-white fw-semibold small">Live Financial News Sentiment</div>
+                        <div class="text-muted small">Automated RSS scraping and VADER polarity scoring.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-muted small">&copy; Stockwala AI &bull; Research &amp; Educational Forecasting Suite</div>
+    </div>
+
+    <!-- Auth Form Panel -->
+    <div class="auth-panel">
+        <div class="card-saas auth-card">
+            <div class="text-center mb-4">
+                <div class="d-inline-flex d-lg-none align-items-center gap-2 mb-3">
+                    <span class="brand-mark"><i class="fa-solid fa-chart-line"></i></span>
+                    <span class="fs-5 fw-bold text-white">Stockwala AI</span>
+                </div>
+                <h2 class="h4 fw-bold text-white mb-1">Welcome back</h2>
+                <p class="text-secondary small mb-0">Sign in to access your analytics workspace</p>
+            </div>
+
+            <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="mb-3">
+                    <label for="username" class="form-label">Username or Email</label>
+                    <input type="text" class="form-control" id="username" name="username" placeholder="admin or name@example.com" required autofocus>
+                </div>
+
+                <div class="mb-3">
+                    <label for="password" class="form-label">Password</label>
+                    <div class="input-group">
+                        <input type="password" class="form-control" id="password" name="password" placeholder="Enter your password" required>
+                        <button type="button" class="input-group-text" data-toggle-password="password" aria-label="Toggle password visibility">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div class="form-check">
+                        <input class="form-check-input bg-dark border-secondary" type="checkbox" id="remember" name="remember" value="1">
+                        <label class="form-check-label text-secondary small" for="remember">Keep me signed in</label>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2">
+                    <i class="fa-solid fa-right-to-bracket me-2"></i>Sign In
+                </button>
+            </form>
+
+            <div class="text-center mt-4 pt-3 border-top" style="border-color: var(--border-subtle) !important;">
+                <p class="text-secondary small mb-2">
+                    New to Stockwala?
+                    <a href="{{ url_for('auth.register') }}" class="text-decoration-none fw-semibold" style="color: #818CF8;">Create an account</a>
+                </p>
+                <div class="text-muted" style="font-size: 0.76rem;">
+                    Demo Admin: <code class="text-light">admin</code> / <code class="text-light">admin</code>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
